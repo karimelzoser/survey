@@ -69,7 +69,8 @@
 #portal .ux-media-actions a,#portal .ux-gallery-open{min-height:40px;display:inline-flex;align-items:center;justify-content:center;font-size:12px!important;line-height:1.3}
 #portal .result .actions{flex-wrap:wrap}
 #portal .result h4,#portal .result .maker,#portal .result .summary{overflow-wrap:anywhere}
-#viewer.active{grid-template-rows:auto minmax(0,1fr)}
+#viewer.active{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+#viewer .viewer-toolbar,#viewer .frame{grid-column:1}
 #viewer .viewer-toolbar{height:auto;min-height:53px;flex-wrap:wrap;justify-content:flex-start;padding:8px 12px}
 #viewer .viewer-toolbar button{min-height:38px;font-size:12px;white-space:normal}
 #viewer .result-queue-bar{flex:1 1 320px;min-width:0}
