@@ -1,0 +1,38 @@
+name: Presentation release checks
+on:
+  pull_request:
+    paths:
+      - 'atlas-2026/**'
+      - 'scripts/check-comparison-ui.cjs'
+      - 'scripts/check_local_media.py'
+      - '.github/workflows/presentation-release-checks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Comparison navigation regression test
+        run: node scripts/check-comparison-ui.cjs
+      - name: Validate existing local asset paths
+        run: python3 scripts/check_local_media.py
+      - name: Validate browser manifest synchronization
+        run: |
+          node <<'JS'
+          const fs = require('node:fs');
+          const vm = require('node:vm');
+          const assert = require('node:assert/strict');
+          const dir = 'atlas-2026/assets/';
+          const expected = JSON.parse(fs.readFileSync(dir + 'media-manifest.json', 'utf8'));
+          const context = {window: {}};
+          vm.runInNewContext(fs.readFileSync(dir + 'media-manifest.js', 'utf8'), context, {timeout: 5000});
+          assert.equal(JSON.stringify(context.window.LOCAL_MEDIA_MANIFEST), JSON.stringify(expected), 'Browser manifest differs from JSON');
+          assert.equal(new Set(expected.records.map(r => r.key)).size, expected.records.length, 'Duplicate record keys');
+          console.log('PASS: synchronized manifests and unique record keys');
+          JS
