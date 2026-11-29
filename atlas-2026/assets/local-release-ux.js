@@ -19,9 +19,10 @@ let mediaMode=false,domain="",query="";
 function media(){mediaMode=true;drawMedia()}
 function drawMedia(){const root=$("root");if(!root)return;
 const list=M.filter(x=>(!domain||x.domain===domain)&&(!query||[x.name,x.country,x.manufacturer,x.category].join(" ").toLowerCase().includes(query)));
-const cards=list.map(r=>{const pic=r.equipment_images.find(x=>x.local);const image=pic?.local||r.system_icon;
-return '<article class="ux-media-card"><img src="'+safe(image)+'" loading="lazy" alt="'+safe(pic?"Study media for "+r.name:"Editorial type illustration, not a photograph")+'"><div><small>'+safe(r.domain.toUpperCase())+" · "+safe(r.category)+'</small><h3>'+safe(r.name)+'</h3><p>'+safe(r.country)+" · "+safe(r.manufacturer)+'</p><small>'+(pic?L("Locally extracted study media","صورة من مواد الدراسة"):L("Editorial type illustration (not a photo)","رسم توضيحي وليس صورة فعلية"))+'</small><div class="ux-media-actions"><a href="'+safe(r.source_url)+'" target="_blank" rel="noopener noreferrer">'+L("SOURCE","المصدر")+'</a>'+r.video_items.map(v=>'<a href="'+safe(v.external_url)+'" target="_blank" rel="noopener noreferrer">▶ '+L("VIDEO LINK","رابط فيديو")+'</a>').join("")+'</div></div></article>'}).join("");
-root.innerHTML='<section class="ux-media-heading"><button id="uxMediaBack">'+L("← Back to explorer","→ العودة إلى المستعرض")+'</button><h1>'+L("Local equipment media library","مكتبة الوسائط المحلية للمنظومات")+'</h1><p>'+L("Local study images and editorial icons are labeled separately. Publisher video links are not downloaded files.","صور الدراسة المحلية والرسوم التوضيحية مميزة بوضوح. روابط الفيديو ليست نسخاً محلية.")+'</p></section><div class="ux-media-filter"><select id="uxMediaDomain"><option value="">'+L("All systems","كل المنظومات")+'</option><option value="uas" '+(domain==="uas"?"selected":"")+'>UAS</option><option value="cuas" '+(domain==="cuas"?"selected":"")+'>Counter-UAS</option></select><input id="uxMediaQuery" type="search" value="'+safe(query)+'" placeholder="'+L("Search system or company","بحث باسم المنظومة أو الشركة")+'"><b>'+list.length+' / '+M.length+'</b></div><section class="ux-media-grid">'+cards+"</section>";
+const cards=list.map(r=>{const pic=galleryItems(r)[0];const image=pic?.local||onlinePhoto(pic||{})||r.system_icon;
+return '<article class="ux-media-card"><img src="'+safe(image)+'" loading="lazy" alt="'+safe(pic?"Study media for "+r.name:"Editorial type illustration, not a photograph")+'"><div><small>'+safe(r.domain.toUpperCase())+" · "+safe(r.category)+'</small><h3>'+safe(r.name)+'</h3><p>'+safe(r.country)+" · "+safe(r.manufacturer)+'</p><small>'+(pic?(pic.local?L("Locally stored study media","وسائط الدراسة المحلية"):L("Online photograph reference","مرجع صورة عبر الإنترنت")):L("Editorial type illustration (not a photo)","رسم توضيحي وليس صورة فعلية"))+'</small><div class="ux-media-actions"><a href="'+safe(r.source_url)+'" target="_blank" rel="noopener noreferrer">'+L("SOURCE","المصدر")+'</a>'+r.video_items.map(v=>'<a href="'+safe(v.external_url)+'" target="_blank" rel="noopener noreferrer">▶ '+L("VIDEO LINK","رابط فيديو")+'</a>').join("")+'</div></div></article>'}).join("");
+root.innerHTML='<section class="ux-media-heading"><button id="uxMediaBack">'+L("← Back to explorer","→ العودة إلى المستعرض")+'</button><h1>'+L("Equipment media library","مكتبة وسائط المنظومات")+'</h1><p>'+L("Local media, online photograph references and editorial illustrations are labeled separately. Remote media requires internet access.","تُميّز الوسائط المحلية ومراجع الصور عبر الإنترنت والرسوم التوضيحية. تتطلب الوسائط الخارجية اتصالاً بالإنترنت.")+'</p></section><div class="ux-media-filter"><select id="uxMediaDomain"><option value="">'+L("All systems","كل المنظومات")+'</option><option value="uas" '+(domain==="uas"?"selected":"")+'>UAS</option><option value="cuas" '+(domain==="cuas"?"selected":"")+'>Counter-UAS</option></select><input id="uxMediaQuery" type="search" value="'+safe(query)+'" placeholder="'+L("Search system or company","بحث باسم المنظومة أو الشركة")+'"><b>'+list.length+' / '+M.length+'</b></div><section class="ux-media-grid">'+cards+"</section>";
+for(const [i,card] of [...root.querySelectorAll(".ux-media-card")].entries()){bindImageFallback(card.querySelector("img"),galleryItems(list[i])[0])}
 $("uxMediaBack").onclick=()=>{mediaMode=false;render()};$("uxMediaDomain").onchange=e=>{domain=e.target.value;drawMedia()};
 $("uxMediaQuery").oninput=e=>{query=e.target.value.toLowerCase();const at=e.target.selectionStart;drawMedia();$("uxMediaQuery").focus();$("uxMediaQuery").setSelectionRange(at,at)};
 }
@@ -39,17 +40,21 @@ if(s&&!d.body.dataset.uxRecords){for(const rec of s){const domain=w.UAS_TEST?"ua
 clean(d);translate(d);
 }
 
-/* Local study-media gallery; no remote image requests. */
+/* Media gallery: use existing manifest references, local first. */
 const gallery=document.createElement("dialog");
 gallery.style.cssText="width:min(850px,94vw);max-height:90vh;border:1px solid #adc4d2;border-radius:12px;padding:16px;background:#f5f9fc;color:#14334a";
 document.body.append(gallery);
 const localItems=r=>(r.equipment_images||[]).filter(x=>typeof x.local==="string"&&/^assets\/[a-z0-9_./-]+$/i.test(x.local)&&!x.local.includes(".."));
 const photo=x=>String(x.kind||"").toLowerCase()==="photo";
+const onlinePhoto=x=>{if(!photo(x)||typeof x.original_image_url!=="string")return "";try{const u=new URL(x.original_image_url);return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}};
+const galleryItems=r=>[...(r.equipment_images||[])].filter(x=>localItems({equipment_images:[x]}).length||onlinePhoto(x)).sort((a,b)=>Number(photo(b))-Number(photo(a))||Number(!!b.local)-Number(!!a.local));
+function bindImageFallback(img,item){if(!img)return;img.referrerPolicy="no-referrer";img.addEventListener("error",()=>{const url=onlinePhoto(item||{});if(url&&!img.dataset.onlineTried&&img.getAttribute("src")!==url){img.dataset.onlineTried="1";img.src=url;return}const p=img.ownerDocument.createElement("div");p.className="ux-photo-unavailable";p.setAttribute("role","status");p.textContent=L("Image unavailable","الصورة غير متاحة");img.replaceWith(p)})}
 let galleryRecord=null,galleryIndex=0,galleryReturn=null,availability="all";
 function galleryDraw(){
- const r=galleryRecord,items=localItems(r),item=items[galleryIndex];
+ const r=galleryRecord,items=galleryItems(r),item=items[galleryIndex];
  gallery.dir=ar()?"rtl":"ltr";
- gallery.innerHTML='<div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h2 style="font-size:19px;margin:0">'+safe(r.name)+'</h2><button data-gal="close" aria-label="'+L("Close","إغلاق")+'">×</button></div><img style="width:100%;height:min(48vh,420px);object-fit:contain;background:#102941;margin-top:12px;border-radius:8px" src="'+safe(item?.local||r.system_icon)+'" alt="'+safe(item?item.kind:L("Editorial illustration","رسم توضيحي"))+'"><p style="font-size:12px;line-height:1.5">'+(item?(photo(item)?L("Photograph","صورة فوتوغرافية"):L("Study illustration / crop","رسم أو جزء من صورة")):L("Editorial illustration — not equipment photo","رسم توضيحي وليس صورة للمنظومة"))+' · '+safe(item?.credit||item?.caption||"")+'</p><div style="display:flex;align-items:center;justify-content:space-between"><button data-gal="prev" '+(galleryIndex<=0?'disabled':'')+'>'+L("Previous","السابق")+'</button><span>'+(items.length?(galleryIndex+1)+" / "+items.length:L("No local photo","لا توجد صورة محلية"))+'</span><button data-gal="next" '+(galleryIndex>=items.length-1?'disabled':'')+'>'+L("Next","التالي")+'</button></div>';
+ gallery.innerHTML='<div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><h2 style="font-size:19px;margin:0">'+safe(r.name)+'</h2><button data-gal="close" aria-label="'+L("Close","إغلاق")+'">×</button></div><img style="width:100%;height:min(48vh,420px);object-fit:contain;background:#102941;margin-top:12px;border-radius:8px" src="'+safe(item?.local||onlinePhoto(item||{})||r.system_icon)+'" alt="'+safe(item?item.kind:L("Editorial illustration","رسم توضيحي"))+'"><p style="font-size:12px;line-height:1.5">'+(item?(photo(item)?(item.local?L("Local photograph","صورة فوتوغرافية محلية"):L("Online photograph reference","مرجع صورة فوتوغرافية عبر الإنترنت")):L("Study illustration / crop","رسم أو جزء من صورة")):L("Editorial illustration — not equipment photo","رسم توضيحي وليس صورة للمنظومة"))+' · '+safe(item?.credit||item?.caption||"")+'</p><div style="display:flex;align-items:center;justify-content:space-between"><button data-gal="prev" '+(galleryIndex<=0?'disabled':'')+'>'+L("Previous","السابق")+'</button><span>'+(items.length?(galleryIndex+1)+" / "+items.length:L("No photograph available","لا توجد صورة متاحة"))+'</span><button data-gal="next" '+(galleryIndex>=items.length-1?'disabled':'')+'>'+L("Next","التالي")+'</button></div>';
+ bindImageFallback(gallery.querySelector("img"),item);
 }
 
 function renderLicensedSources(){
@@ -63,22 +68,22 @@ function renderLicensedSources(){
 }
 new MutationObserver(renderLicensedSources).observe(gallery,{attributes:true,childList:true});
 
-gallery.addEventListener("click",e=>{const b=e.target.closest("[data-gal]");if(!b)return;if(b.dataset.gal==="close"){gallery.close();return}galleryIndex=Math.max(0,Math.min(localItems(galleryRecord).length-1,galleryIndex+(b.dataset.gal==="next"?1:-1)));galleryDraw()});
+gallery.addEventListener("click",e=>{const b=e.target.closest("[data-gal]");if(!b)return;if(b.dataset.gal==="close"){gallery.close();return}galleryIndex=Math.max(0,Math.min(galleryItems(galleryRecord).length-1,galleryIndex+(b.dataset.gal==="next"?1:-1)));galleryDraw()});
 gallery.addEventListener("close",()=>galleryReturn?.focus());
 function enhanceGallery(){
  const grid=document.querySelector(".ux-media-grid");if(!grid)return;
  let count=0;
  for(const card of grid.querySelectorAll(".ux-media-card")){
  const r=M.find(x=>x.name===card.querySelector("h3")?.textContent.trim());if(!r)continue;
- const items=localItems(r),p=items.some(photo);
- card.style.display=(availability==="all"||availability==="photo"&&p||availability==="media"&&items.length||availability==="missing"&&!p||availability==="video"&&r.video_items.length)?"":"none";
+ const items=galleryItems(r),p=items.some(photo);
+ card.style.display=(availability==="all"||availability==="photo"&&p||availability==="media"&&localItems(r).length||availability==="missing"&&!p||availability==="video"&&r.video_items.length)?"":"none";
  if(card.style.display!=="none")count++;
  if(!card.querySelector(".ux-gallery-open")){
  const b=document.createElement("button");b.className="ux-gallery-open";b.textContent=L("VIEW GALLERY","عرض المعرض")+" · "+items.length;b.style.cssText="margin-top:9px;padding:8px;border-radius:6px;border:0;background:#174961;color:white;cursor:pointer;font-weight:800";
  b.onclick=()=>{galleryRecord=r;galleryIndex=Math.max(0,items.findIndex(photo));galleryReturn=b;galleryDraw();gallery.showModal()};card.lastElementChild.append(b);
  }}
  let controls=document.getElementById("uxGalleryFilter");
- if(!controls){controls=document.createElement("div");controls.id="uxGalleryFilter";controls.style.cssText="display:flex;gap:12px;align-items:center;padding:10px 0";controls.innerHTML='<label>'+L("Media availability","توفر الوسائط")+'</label><select><option value="all">'+L("All records","جميع السجلات")+'</option><option value="photo">'+L("Local photos","صور محلية")+'</option><option value="media">'+L("Any local media","وسائط محلية")+'</option><option value="missing">'+L("No local photo","لا توجد صورة محلية")+'</option><option value="video">'+L("Publisher video link","رابط فيديو الناشر")+'</option></select><span></span>';grid.before(controls);const select=controls.querySelector("select");select.value=availability;select.onchange=()=>{availability=select.value;enhanceGallery()}}
+ if(!controls){controls=document.createElement("div");controls.id="uxGalleryFilter";controls.style.cssText="display:flex;gap:12px;align-items:center;padding:10px 0";controls.innerHTML='<label>'+L("Media availability","توفر الوسائط")+'</label><select><option value="all">'+L("All records","جميع السجلات")+'</option><option value="photo">'+L("Photograph references (local or online)","مراجع الصور المحلية أو عبر الإنترنت")+'</option><option value="media">'+L("Any local media","وسائط محلية")+'</option><option value="missing">'+L("No photograph reference","لا يوجد مرجع صورة")+'</option><option value="video">'+L("Publisher video link","رابط فيديو الناشر")+'</option></select><span></span>';grid.before(controls);const select=controls.querySelector("select");select.value=availability;select.onchange=()=>{availability=select.value;enhanceGallery()}}
  const label=count+" / "+grid.children.length;if(controls.querySelector("span").textContent!==label)controls.querySelector("span").textContent=label;
 }
 
